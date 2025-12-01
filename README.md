@@ -27,7 +27,7 @@
 
 # Созданное веб-приложение
 
-- [Открыть](https://testing-deploy-hse-ai.streamlit.app/)
+- [Открыть](https://mlhsehw01.streamlit.app/)
 
 ## 📦 Запуск локально
 
