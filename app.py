@@ -14,7 +14,7 @@ MODEL_PATH = Path(__file__).resolve().parent / "DataModel.pkl"
 
 @st.cache_resource
 def load_model():
-    """Загружаем модель через pickle"""
+    """Загружаем модель и признаки через через pickle"""
 
     with open(MODEL_PATH, 'rb') as f:
         data_model = pickle.load(f)
@@ -59,117 +59,112 @@ uploaded_file = st.file_uploader("Загрузите CSV файл", type=["csv"]
 upload_link = st.text_input("Или вставьте ссылку для скачивания csv файла")
 
 if uploaded_file is None and upload_link == "":
-    st.info("👈 Загрузите CSV файл или вставьте ссылку для начала работы")
-    st.stop()
+    st.info("👈 Загрузите CSV файл или вставьте ссылку для визуализации и предсказаний")
 
 # Загружаем данные и визуализируем базовые графики EDA
 if uploaded_file:
     df = pd.read_csv(uploaded_file)
-elif upload_link:
+elif upload_link != "":
     try:
         df = pd.read_csv(upload_link)
     except:
         st.error('Ошибка загрузки через ссылку!')
         st.stop()
-try:
-    preproc_df = prepare_features(df,CAT_FEATURES,NUM_FEATURES,TRAIN_MEANS)
-    predictions = MODEL.predict(preproc_df)
-except Exception as e:
-    st.error(f'Ошибка при обработке данных {e}')
+if uploaded_file is not None or upload_link != '':
+    try:
+        preproc_df = prepare_features(df,CAT_FEATURES,NUM_FEATURES,TRAIN_MEANS)
+        predictions = MODEL.predict(preproc_df)
+    except Exception as e:
+        st.error(f'Ошибка при обработке данных {e}')
 
-st.subheader("📈 Визуализации основных EDA графиков")
-pair_plot = sns.pairplot(data=preproc_df)
-pair_plot.fig.suptitle("Pair Plot for downloaded data", 
-                      y=1.02,
-                      fontsize=16,
-                      fontweight='bold')
-st.pyplot(pair_plot.fig)
+    st.subheader("📈 Визуализации основных EDA графиков")
+    pair_plot = sns.pairplot(data=preproc_df)
+    pair_plot.fig.suptitle("Pair Plot for downloaded data", 
+                        y=1.02,
+                        fontsize=16,
+                        fontweight='bold')
+    st.pyplot(pair_plot.fig)
 
-st.write('Теперь посмотрим на тепловую карту корреляций признаков')
-fig, ax = plt.subplots(figsize=(10, 8))
-heatmap = sns.heatmap(preproc_df.corr(numeric_only=True),annot=True,cmap = 'Blues',ax=ax)
-plt.title("HeatMap of Pearson's feature correlations",fontsize = 16,fontweight='bold')
-st.pyplot(fig)
+    st.write('Теперь посмотрим на тепловую карту корреляций признаков')
+    fig, ax = plt.subplots(figsize=(10, 8))
+    heatmap = sns.heatmap(preproc_df.corr(numeric_only=True),cmap = 'Blues',ax=ax)
+    plt.title("HeatMap of Pearson's feature correlations",fontsize = 16,fontweight='bold')
+    st.pyplot(fig)
 
-st.subheader("Предсказания цен на загруженном датасете")
-df_download = df.copy()
-df_download['selling_price'] = predictions
-csv = df_download.to_csv(index = False)
-st.download_button(label = 'Скачать предсказания с исходным датасетом в формате csv',data = csv,file_name = 'Cars_with_prices.csv')
+    st.subheader("Предсказания цен на загруженном датасете")
+    df_download = df.copy()
+    df_download['selling_price'] = predictions
+    csv = df_download.to_csv(index = False)
+    st.download_button(label = 'Скачать предсказания с исходным датасетом в формате csv',data = csv,file_name = 'Cars_with_prices.csv')
+    # Отобразим гистограмму получившихся предсказанных цен на машины
+    # Слайдер чтобы подбирать адеватно выглядящее количество бинов
+    nbins = st.slider(
+        "Количество бинов:",
+        min_value=5,
+        max_value=100,
+        value=20,  # значение по умолчанию
+        step=5,
+        help="Регулируйте количество интервалов на гистограмме"
+    )
+    fig2 = px.histogram(
+        predictions,
+        nbins=nbins,
+        title=f'Распределение цен на машины'
+    )
+    fig2.update_layout(
+        xaxis_title="Цена продажи автомобиля",
+        yaxis_title="Количество"
+    )
+    st.plotly_chart(fig2,use_container_width = True)
 
-# Отобразим гистограмму получившихся предсказанных цен на машины
-# Слайдер чтобы подбирать адеватно выглядящее количество бинов
-nbins = st.slider(
-    "Количество бинов:",
-    min_value=5,
-    max_value=100,
-    value=20,  # значение по умолчанию
-    step=5,
-    help="Регулируйте количество интервалов на гистограмме"
-)
-fig2 = px.histogram(
-    predictions,
-    nbins=nbins,
-    title=f'Распределение цен на машины'
-)
-fig2.update_layout(
-    xaxis_title="Цена продажи автомобиля",
-    yaxis_title="Количество"
-)
-st.plotly_chart(fig2,use_container_width = True)
+# Предоставим UI для предсказания вручную с помощью ввода фичей
+st.subheader('Сделать предсказание для машины')
+with st.form('prediction_form'):
+    col_left,col_right = st.columns(2)
+    input_data = {}
 
-
-
-
-# pred_counts = df['prediction'].value_counts().sort_index()
-# fig1 = px.pie(
-#     values=pred_counts.values,
-#     names=['Останется' if idx == 0 else 'Уйдет' for idx in pred_counts.index],
-#     title="Распределение предсказаний"
-# )
-# st.plotly_chart(fig1, use_container_width=True)
-
-# fig2 = px.histogram(df, x='prob_leave', nbins=30, title="Распределение вероятностей оттока")
-# st.plotly_chart(fig2, use_container_width=True)
-
-# if 'internationalplan' in df.columns:
-#     plan_df = df.groupby('internationalplan')['prob_leave'].mean().reset_index()
-#     fig3 = px.bar(plan_df, x='internationalplan', y='prob_leave', 
-#                   title="Средняя вероятность оттока по планам")
-#     st.plotly_chart(fig3, use_container_width=True)
-
-
-# # --- Форма для предсказания ---
-# st.subheader("🔮 Сделать предсказание для нового клиента")
-
-# with st.form("prediction_form"):
-#     col_left, col_right = st.columns(2)
-#     input_data = {}
+    with col_left:
+        st.write("**Категориальные:**")
+        cat_dict = {cat_name:categories for cat_name,categories in zip(CAT_FEATURES,MODEL.named_steps['preprocessing_']['cat'].categories_)}
+        for col,val in cat_dict.items():
+            input_data[col] = st.selectbox(f'Select {col}',val)
     
-#     with col_left:
-#         st.write("**Категориальные:**")
-#         for col in FEATURE_NAMES:
-#             if df[col].dtype in ('object', 'bool'):
-#                 unique_vals = sorted(df[col].astype(str).unique().tolist())
-#                 input_data[col] = st.selectbox(col, unique_vals, key=f"cat_{col}")
-    
-#     with col_right:
-#         st.write("**Числовые:**")
-#         for col in FEATURE_NAMES:
-#             if df[col].dtype not in ('object', 'bool'):
-#                 val = float(df[col].median())
-#                 input_data[col] = st.number_input(col, value=val, key=f"num_{col}")
+    with col_right:
+        st.write("**Числовые:**")
+        for col in NUM_FEATURES:
+            input_data[col] = st.number_input(f'Select {col}')
+    submit = st.form_submit_button('Предсказать',use_container_width = True)
 
-#     submitted = st.form_submit_button("Предсказать", use_container_width=True)
+if submit:
+    try:
+        inp_df = pd.DataFrame([input_data])
+        prepared_inp = prepare_features(inp_df,CAT_FEATURES,NUM_FEATURES,TRAIN_MEANS)
+        preds = MODEL.predict(prepared_inp)
+        st.success(f"**Цена продажи автомобиля:** {round(preds[0])}$")
+    except Exception as e:
+        st.error(f'Ошибка в предсказании {e}')
 
-# if submitted:
-#     try:
-#         input_df = pd.DataFrame([input_data])
-#         prepared_input = prepare_features(input_df, FEATURE_NAMES)
-#         prob = MODEL.predict_proba(prepared_input)[0][1]
-#         pred = int(prob >= 0.5)
+st.subheader('Визуализация весов модели, делающей предсказания')
+features = [name.split('__')[1] for name in MODEL.named_steps['preprocessing_'].get_feature_names_out()]
+coefs = np.round(MODEL.named_steps['model'].coef_)
+df_vis = pd.DataFrame({'feature':features,'Weight':coefs}).sort_values(by = 'Weight',ascending= False,key = abs)
 
-#         st.success(f"**Результат:** {'Уйдет' if pred else 'Останется'} | **Вероятность оттока:** {prob:.1%}")
-#         st.progress(prob, text=f"Вероятность оттока: {prob:.1%}")
-#     except Exception as e:
-#         st.error(f"❌ Ошибка при предсказании: {e}")
+# Отобразим отдельно положительные и отрицательные веса модели
+fig3_pos = px.bar(data_frame = df_vis[df_vis['Weight']>0] , x='feature',y='Weight',title = 'Обученные положительные веса модели регрессии',height = 600)
+st.plotly_chart(fig3_pos,use_container_width = True)
+
+fig3_neg = px.bar(data_frame = df_vis[df_vis['Weight']<0] , x='feature',y='Weight',title = 'Обученные отрицательные веса модели регрессии',height = 600)
+st.plotly_chart(fig3_neg,use_container_width = True)
+
+st.markdown("---")
+
+st.markdown( # Этот красивый конец приложения я взял у GPT
+    """
+    <div style="text-align: center; font-size: 15px; color: gray; margin-top: 20px;">
+        <p>Веб-приложение подготовлено <b>Якусиком Даниилом</b></p>
+        <p>
+            <a href="mailto:dvyakusik@edu.hse.ru">dvyakusik@edu.hse.ru</a>
+    </div>
+    """,
+    unsafe_allow_html=True
+)

@@ -5,6 +5,7 @@ __pycache__/
 *.so
 .Python
 env/
+env3.11/
 .venv/
 ENV/
 build/
